@@ -1,0 +1,225 @@
+﻿{% extends 'base.html' %}
+{% block title %}Home | Voice Emotion Tracker{% endblock %}
+{% block head %}
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+{% endblock %}
+{% block content %}
+<!-- MULTILINGUAL-V4 -->
+
+<div style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:1.25rem 1.5rem;border-radius:14px;margin-bottom:1.5rem;box-shadow:0 4px 20px rgba(124,58,237,0.4);">
+    <h4 class="mb-3 fw-bold"><i class="bi bi-translate"></i> LANGUAGE SETTINGS (required before recording)</h4>
+    <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label fw-bold text-white">I am speaking in:</label>
+            <select name="language" id="mainSttLang" class="form-select form-select-lg" form="mainForm">
+                <option value="auto">Auto Detect (Hindi, English, Tamil, Telugu, Malayalam, Kannada)</option>
+                <option value="en-US">English</option>
+                <option value="hi-IN">Hindi</option>
+                <option value="ta-IN">Tamil</option>
+                <option value="te-IN">Telugu</option>
+                <option value="ml-IN">Malayalam</option>
+                <option value="kn-IN">Kannada</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label fw-bold text-white">Translate result to:</label>
+            <select id="translateTarget" class="form-select form-select-lg">
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="ta">Tamil</option>
+                <option value="te">Telugu</option>
+                <option value="ml">Malayalam</option>
+                <option value="kn">Kannada</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button type="button" id="translateBtn" class="btn btn-light btn-lg w-100 fw-bold" style="display:none;">
+                Translate
+            </button>
+        </div>
+    </div>
+</div>
+
+<div id="loadingOverlay" style="display:none;position:fixed;inset:0;background:rgba(255,255,255,0.9);z-index:9999;align-items:center;justify-content:center;">
+    <div class="spinner-border text-primary" style="width:3rem;height:3rem;"></div>
+</div>
+
+<div class="card shadow mb-4">
+    <div class="card-body p-4">
+        <h5 class="mb-3 text-primary"><i class="bi bi-mic"></i> Record or upload your voice</h5>
+
+        <label class="form-label text-muted small">Microphone</label>
+        <select id="micSelect" class="form-select mb-3" style="max-width:400px;">
+            <option value="">Default microphone</option>
+        </select>
+
+        <div class="mb-3">
+            <button type="button" id="startRecordBtn" class="btn btn-success btn-lg me-2">Start Recording</button>
+            <button type="button" id="stopRecordBtn" class="btn btn-danger btn-lg" disabled>Stop</button>
+            <span id="recordingStatus" class="ms-2 text-muted"></span>
+        </div>
+
+        <form id="browserRecordForm" method="POST" enctype="multipart/form-data" class="d-none">
+            <input type="hidden" name="language" id="browserLangField" value="auto">
+            <input type="file" id="browserAudioFile" name="file">
+        </form>
+
+        <form method="POST" enctype="multipart/form-data" id="mainForm">
+            <input type="hidden" name="language" id="mainLangHidden" value="auto">
+            <button type="submit" name="record" class="btn btn-primary me-2">Record 5 sec (server mic)</button>
+            <label class="btn btn-outline-primary">
+                Upload audio
+                <input type="file" name="file" accept=".wav,.webm,.mp3,audio/*" hidden id="uploadFileInput">
+            </label>
+        </form>
+
+        {% if transcription and transcription != "No audio recorded or processed yet." %}
+        <hr>
+        <div class="alert alert-info">
+            <strong>Transcription</strong>
+            {% if detected_language %}<span class="badge bg-primary ms-2">{{ detected_language }}</span>{% endif %}
+            <p id="transcriptionText" class="fs-5 mt-2 mb-0">{{ transcription }}</p>
+            <div id="translationBox" class="mt-3 p-3 rounded" style="display:none;background:#d1fae5;">
+                <strong>Translation:</strong>
+                <p id="translationText" class="fs-5 mb-0 mt-1"></p>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if audio_filename %}
+        <audio controls class="w-100 mt-3" style="max-width:450px;">
+            <source src="{{ url_for('audio', filename=audio_filename) }}" type="audio/wav">
+        </audio>
+        {% endif %}
+
+        {% if emotion %}
+        <div class="alert mt-3" style="background:#ede9fe;">
+            <strong>Emotion:</strong> {{ emotion }}
+            <br><img src="{{ url_for('static', filename='waveform.png') }}" class="img-fluid mt-2 rounded" style="max-width:400px;">
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+(function () {
+    const mainLang = document.getElementById('mainSttLang');
+    const browserLang = document.getElementById('browserLangField');
+    const sidebarLang = document.getElementById('sidebarSttLang');
+    const mainForm = document.getElementById('mainForm');
+    const browserForm = document.getElementById('browserRecordForm');
+    const loading = document.getElementById('loadingOverlay');
+    const translateBtn = document.getElementById('translateBtn');
+    const translateTarget = document.getElementById('translateTarget');
+
+    const mainLangHidden = document.getElementById('mainLangHidden');
+    function syncLang() {
+        const v = mainLang ? mainLang.value : 'auto';
+        if (browserLang) browserLang.value = v;
+        if (sidebarLang) sidebarLang.value = v;
+        if (mainLangHidden) mainLangHidden.value = v;
+        localStorage.setItem('sttLang', v);
+    }
+
+    const saved = localStorage.getItem('sttLang');
+    if (saved && mainLang) mainLang.value = saved;
+
+    if (mainLang) mainLang.addEventListener('change', syncLang);
+    if (sidebarLang) sidebarLang.addEventListener('change', function () {
+        mainLang.value = sidebarLang.value;
+        syncLang();
+    });
+    syncLang();
+
+    function showLoad() { if (loading) { loading.style.display = 'flex'; } }
+
+    if (mainForm) {
+        mainForm.addEventListener('submit', function () { syncLang(); showLoad(); });
+        const up = document.getElementById('uploadFileInput');
+        if (up) up.addEventListener('change', function () { if (this.files.length) { syncLang(); showLoad(); mainForm.submit(); } });
+    }
+
+    const txt = document.getElementById('transcriptionText');
+    if (txt && translateBtn && txt.textContent.trim()) translateBtn.style.display = 'block';
+
+    if (translateBtn && txt) {
+        translateBtn.addEventListener('click', async function () {
+            translateBtn.disabled = true;
+            try {
+                const res = await fetch('/translate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ text: txt.textContent.trim(), target_language: translateTarget.value })
+                });
+                const data = await res.json();
+                if (data.translated_text) {
+                    document.getElementById('translationText').textContent = data.translated_text;
+                    document.getElementById('translationBox').style.display = 'block';
+                } else alert(data.error || 'Failed');
+            } catch (e) { alert(e.message); }
+            translateBtn.disabled = false;
+        });
+    }
+
+    let mediaRecorder, chunks = [];
+    const startBtn = document.getElementById('startRecordBtn');
+    const stopBtn = document.getElementById('stopRecordBtn');
+    const status = document.getElementById('recordingStatus');
+    const micSelect = document.getElementById('micSelect');
+    const browserFile = document.getElementById('browserAudioFile');
+    let deviceId = null;
+
+    if (navigator.mediaDevices && micSelect) {
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function () {
+            return navigator.mediaDevices.enumerateDevices();
+        }).then(function (devs) {
+            devs.filter(function (d) { return d.kind === 'audioinput'; }).forEach(function (m, i) {
+                var o = document.createElement('option');
+                o.value = m.deviceId;
+                o.textContent = m.label || ('Mic ' + (i + 1));
+                micSelect.appendChild(o);
+            });
+        }).catch(function () {});
+        micSelect.onchange = function () { deviceId = micSelect.value || null; };
+    }
+
+    if (startBtn) {
+        startBtn.onclick = async function () {
+            try {
+                var stream = await navigator.mediaDevices.getUserMedia({
+                    audio: deviceId ? { deviceId: { exact: deviceId } } : true
+                });
+                mediaRecorder = new MediaRecorder(stream);
+                chunks = [];
+                mediaRecorder.ondataavailable = function (e) { if (e.data.size) chunks.push(e.data); };
+                mediaRecorder.onstop = function () {
+                    var blob = new Blob(chunks, { type: 'audio/webm' });
+                    var file = new File([blob], 'rec.webm', { type: 'audio/webm' });
+                    var dt = new DataTransfer();
+                    dt.items.add(file);
+                    browserFile.files = dt.files;
+                    syncLang();
+                    showLoad();
+                    browserForm.submit();
+                };
+                mediaRecorder.start();
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+                status.textContent = 'Recording...';
+            } catch (e) { alert('Mic error: ' + e.message); }
+        };
+    }
+    if (stopBtn) {
+        stopBtn.onclick = function () {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+                status.textContent = 'Processing...';
+            }
+        };
+    }
+})();
+</script>
+{% endblock %}
+

@@ -1,0 +1,46 @@
+﻿{% extends 'base.html' %}
+{% block title %}Settings | Voice Emotion Tracker{% endblock %}
+{% block content %}
+<h2 class="mb-4" style="color:#7c3aed;font-weight:600;">Settings</h2>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="fw-semibold" style="color:#6d28d9;"><i class="bi bi-mic"></i> Transcription languages</h5>
+        <p class="text-muted">Choose the spoken language on the home page before recording or uploading.</p>
+        <ul class="list-group list-group-flush mb-0">
+            {% for code, label in supported_languages.items() %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                {{ label }}
+                <span class="badge bg-secondary">{{ code }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body">
+        <h5 class="fw-semibold" style="color:#6d28d9;"><i class="bi bi-translate"></i> Translation languages</h5>
+        <p class="text-muted">After transcription, use <strong>Translate result to</strong> on the home page to convert text into any supported language.</p>
+        <ul class="list-group list-group-flush mb-0">
+            {% for code, label in translation_languages.items() %}
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                {{ label }}
+                <span class="badge bg-success">{{ code }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        <h5>Display</h5>
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" id="darkModeSwitch">
+            <label class="form-check-label" for="darkModeSwitch">Dark mode</label>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

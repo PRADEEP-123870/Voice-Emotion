@@ -1,0 +1,6 @@
+flask
+gunicorn
+numpy
+librosa
+scikit-learn
+pydub
